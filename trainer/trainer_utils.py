@@ -9,8 +9,6 @@ import random
 import math
 import numpy as np
 import torch
-import torch.distributed as dist
-from torch.nn.parallel import DistributedDataParallel
 from torch.utils.data import Sampler
 from transformers import AutoTokenizer, AutoModel, AutoModelForSequenceClassification
 from model.model_minichat import MiniChatForCausalLM
@@ -21,7 +19,7 @@ def get_model_params(model, config):
 
 
 def is_main_process():
-    return not dist.is_initialized() or dist.get_rank() == 0
+    return True
 
 
 def Logger(content):
@@ -32,15 +30,6 @@ def Logger(content):
 def get_lr(current_step, total_steps, lr):
     return lr*(0.1 + 0.45*(1 + math.cos(math.pi * current_step / total_steps)))
 
-
-def init_distributed_mode():
-    if int(os.environ.get("RANK", -1)) == -1:
-        return 0  # 非DDP模式
-
-    dist.init_process_group(backend="nccl")
-    local_rank = int(os.environ["LOCAL_RANK"])
-    torch.cuda.set_device(local_rank)
-    return local_rank
 
 
 def setup_seed(seed: int):
@@ -58,8 +47,7 @@ def lm_checkpoint(lm_config, weight='full_sft', model=None, optimizer=None, epoc
     resume_path = f'{save_dir}/{weight}_{lm_config.hidden_size}_resume.pth'
 
     if model is not None:
-        raw_model = model.module if isinstance(model, DistributedDataParallel) else model
-        raw_model = getattr(raw_model, '_orig_mod', raw_model)
+        raw_model = getattr(model, '_orig_mod', model)
         state_dict = raw_model.state_dict()
         state_dict = {k: v.half().cpu() for k, v in state_dict.items()}
         ckp_tmp = ckp_path + '.tmp'
@@ -78,14 +66,13 @@ def lm_checkpoint(lm_config, weight='full_sft', model=None, optimizer=None, epoc
             'optimizer': optimizer.state_dict(),
             'epoch': epoch,
             'step': step,
-            'world_size': dist.get_world_size() if dist.is_initialized() else 1,
+            'world_size': 1,
             'wandb_id': wandb_id
         }
         for key, value in kwargs.items():
             if value is not None:
                 if hasattr(value, 'state_dict'):
-                    raw_value = value.module if isinstance(value, DistributedDataParallel) else value
-                    raw_value = getattr(raw_value, '_orig_mod', raw_value)
+                    raw_value = getattr(value, '_orig_mod', value)
                     resume_data[key] = raw_value.state_dict()
                 else:
                     resume_data[key] = value
@@ -98,11 +85,6 @@ def lm_checkpoint(lm_config, weight='full_sft', model=None, optimizer=None, epoc
     else:  # 加载模式
         if os.path.exists(resume_path):
             ckp_data = torch.load(resume_path, map_location='cpu')
-            saved_ws = ckp_data.get('world_size', 1)
-            current_ws = dist.get_world_size() if dist.is_initialized() else 1
-            if saved_ws != current_ws:
-                ckp_data['step'] = ckp_data['step'] * saved_ws // current_ws
-                Logger(f'GPU数量变化({saved_ws}→{current_ws})，step已自动转换为{ckp_data["step"]}')
             return ckp_data
         return None
 
