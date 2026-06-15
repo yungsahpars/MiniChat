@@ -126,8 +126,3 @@ python trainer/train_full_sft.py
 - **GPU：** 单卡，训练约 14.4 小时（2 epochs, 884 steps）
 - **最终 Loss：** 7.04 → 1.66（PPL ~5）
 
-## 团队
-
-- 廖晋民 — 模型架构
-- 段博文 — 数据 & 训练脚本
-- 王淇 — 评估
