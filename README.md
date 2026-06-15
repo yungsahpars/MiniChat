@@ -126,3 +126,7 @@ python trainer/train_full_sft.py
 - **GPU：** 单卡，训练约 14.4 小时（2 epochs, 884 steps）
 - **最终 Loss：** 7.04 → 1.66（PPL ~5）
 
+## 参考
+
+- [MiniMind](https://github.com/jingyaogong/minimind) — 本项目基于 MiniMind 架构设计与训练流程
+
